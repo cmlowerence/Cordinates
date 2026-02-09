@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Robust Lat/Long Tool</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f3f4f6;
+            --card-bg: #ffffff;
+            --text: #1f2937;
+            --border: #e5e7eb;
+            --error: #ef4444;
+            --success: #10b981;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px; /* Slightly wider for tables */
+            background: var(--card-bg);
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.5rem;
+            margin-top: 0;
+            margin-bottom: 24px;
+            color: var(--primary);
+        }
+
+        /* --- TABS --- */
+        .tabs {
+            display: flex;
+            margin-bottom: 24px;
+            background: var(--bg);
+            padding: 4px;
+            border-radius: 8px;
+            overflow-x: auto; /* Scroll on small screens */
+        }
+
+        .tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+
+        .tab.active {
+            background: var(--card-bg);
+            color: var(--primary);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        /* --- FORMS --- */
+        .input-group { margin-bottom: 20px; }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 16px;
+            box-sizing: border-box;
+            background: #fff;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        input[type="file"] {
+            padding: 10px;
+            background: var(--bg);
+        }
+
+        .dms-row { display: flex; gap: 8px; align-items: center; }
+        .dms-field { flex: 1; }
+        .dms-field:nth-child(3) { flex: 1.5; }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .btn:active { opacity: 0.9; transform: scale(0.98); }
+
+        /* --- OUTPUT AREAS --- */
+        .result-box {
+            margin-top: 24px;
+            background: var(--bg);
+            padding: 16px;
+            border-radius: 8px;
+            border-left: 4px solid var(--primary);
+            display: none;
+        }
+
+        .result-value {
+            font-family: 'Courier New', monospace;
+            font-weight: 700;
+            font-size: 1.1rem;
+            word-break: break-all;
+        }
+
+        .error-msg {
+            color: var(--error);
+            font-size: 0.9rem;
+            margin-top: 8px;
+            display: none;
+            text-align: center;
+            padding: 10px;
+            background: #fef2f2;
+            border-radius: 6px;
+        }
+
+        /* --- BULK TABLE --- */
+        .table-container {
+            margin-top: 20px;
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: none;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            min-width: 400px;
+        }
+
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th { background: var(--bg); color: var(--text); }
+        tr:last-child td { border-bottom: none; }
+        
+        .row-original { color: #6b7280; font-family: monospace; }
+        .row-converted { font-weight: 600; color: var(--primary); }
+
+        .hidden { display: none; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Lat/Long Tools</h1>
+
+    <div class="tabs">
+        <div class="tab active" onclick="switchTab('dd')">Dec to DMS</div>
+        <div class="tab" onclick="switchTab('dms')">DMS to Dec</div>
+        <div class="tab" onclick="switchTab('bulk')">Bulk File</div>
+    </div>
+
+    <div id="dd-form">
+        <div class="input-group">
+            <label>Latitude (Decimal)</label>
+            <input type="number" id="dd-lat" placeholder="e.g. 33.736363" step="any">
+        </div>
+        <div class="input-group">
+            <label>Longitude (Decimal)</label>
+            <input type="number" id="dd-lng" placeholder="e.g. 77.744747" step="any">
+        </div>
+        <button class="btn" onclick="convertDDtoDMS()">Convert Single</button>
+    </div>
+
+    <div id="dms-form" class="hidden">
+        <div class="input-group">
+            <label>Latitude</label>
+            <div class="dms-row">
+                <input type="number" id="dms-lat-d" placeholder="Deg" class="dms-field">
+                <input type="number" id="dms-lat-m" placeholder="Min" class="dms-field">
+                <input type="number" id="dms-lat-s" placeholder="Sec" class="dms-field" step="any">
+                <select id="dms-lat-dir" class="dms-field" style="flex:0.8">
+                    <option value="N">N</option>
+                    <option value="S">S</option>
+                </select>
+            </div>
+        </div>
+        <div class="input-group">
+            <label>Longitude</label>
+            <div class="dms-row">
+                <input type="number" id="dms-lng-d" placeholder="Deg" class="dms-field">
+                <input type="number" id="dms-lng-m" placeholder="Min" class="dms-field">
+                <input type="number" id="dms-lng-s" placeholder="Sec" class="dms-field" step="any">
+                <select id="dms-lng-dir" class="dms-field" style="flex:0.8">
+                    <option value="E">E</option>
+                    <option value="W">W</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn" onclick="convertDMStoDD()">Convert Single</button>
+    </div>
+
+    <div id="bulk-form" class="hidden">
+        <div class="input-group">
+            <label>Select Region (Applies signs to data)</label>
+            <select id="bulk-region">
+                <option value="NE">North East (Lat +, Long +)</option>
+                <option value="NW">North West (Lat +, Long -)</option>
+                <option value="SE">South East (Lat -, Long +)</option>
+                <option value="SW">South West (Lat -, Long -)</option>
+            </select>
+        </div>
+        
+        <div class="input-group">
+            <label>Upload File (.txt or .csv)</label>
+            <div style="font-size: 0.8rem; color: #666; margin-bottom: 5px;">
+                Format: "Lat Long" (Decimal) OR "D M S D M S"
+            </div>
+            <input type="file" id="file-input" accept=".txt,.csv">
+        </div>
+
+        <button class="btn" onclick="processFile()">Process File</button>
+
+        <div id="bulk-results" class="table-container">
+            <table id="results-table">
+                <thead>
+                    <tr>
+                        <th>Original</th>
+                        <th>Converted</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="error-box" class="error-msg"></div>
+    <div id="result-box" class="result-box">
+        <div class="result-value" id="result-text"></div>
+    </div>
+</div>
+
+<script>
+    // --- UI LOGIC ---
+    function switchTab(mode) {
+        document.getElementById('result-box').style.display = 'none';
+        document.getElementById('error-box').style.display = 'none';
+        
+        const tabs = document.querySelectorAll('.tab');
+        tabs.forEach(t => t.classList.remove('active'));
+        
+        // Hide all forms
+        document.getElementById('dd-form').classList.add('hidden');
+        document.getElementById('dms-form').classList.add('hidden');
+        document.getElementById('bulk-form').classList.add('hidden');
+
+        // Show active
+        if (mode === 'dd') {
+            tabs[0].classList.add('active');
+            document.getElementById('dd-form').classList.remove('hidden');
+        } else if (mode === 'dms') {
+            tabs[1].classList.add('active');
+            document.getElementById('dms-form').classList.remove('hidden');
+        } else {
+            tabs[2].classList.add('active');
+            document.getElementById('bulk-form').classList.remove('hidden');
+        }
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('error-box');
+        el.innerText = msg;
+        el.style.display = 'block';
+    }
+
+    // --- MATH HELPERS ---
+    function decimalToDmsStr(deg, isLat) {
+        const absolute = Math.abs(deg);
+        const d = Math.floor(absolute);
+        const m = Math.floor((absolute - d) * 60);
+        const s = (((absolute - d) * 60 - m) * 60).toFixed(4);
+        
+        const dir = isLat 
+            ? (deg >= 0 ? 'N' : 'S') 
+            : (deg >= 0 ? 'E' : 'W');
+        return `${d}° ${m}' ${parseFloat(s)}" ${dir}`;
+    }
+
+    function dmsToDecimal(d, m, s) {
+        return parseFloat(d) + parseFloat(m)/60 + parseFloat(s)/3600;
+    }
+
+    // --- SINGLE CONVERSIONS ---
+    function convertDDtoDMS() {
+        const lat = parseFloat(document.getElementById('dd-lat').value);
+        const lng = parseFloat(document.getElementById('dd-lng').value);
+        if (isNaN(lat) || isNaN(lng)) return showError("Invalid numbers.");
+        
+        document.getElementById('result-text').innerHTML = 
+            `${decimalToDmsStr(lat, true)}<br>${decimalToDmsStr(lng, false)}`;
+        document.getElementById('result-box').style.display = 'block';
+        document.getElementById('error-box').style.display = 'none';
+    }
+
+    function convertDMStoDD() {
+        // ... (Same logic as before, abbreviated for brevity but fully functional in concept) ...
+        const latD = parseFloat(document.getElementById('dms-lat-d').value);
+        const latM = parseFloat(document.getElementById('dms-lat-m').value);
+        const latS = parseFloat(document.getElementById('dms-lat-s').value);
+        const latDir = document.getElementById('dms-lat-dir').value;
+        
+        const lngD = parseFloat(document.getElementById('dms-lng-d').value);
+        const lngM = parseFloat(document.getElementById('dms-lng-m').value);
+        const lngS = parseFloat(document.getElementById('dms-lng-s').value);
+        const lngDir = document.getElementById('dms-lng-dir').value;
+
+        if ([latD, latM, latS, lngD, lngM, lngS].some(isNaN)) return showError("Fill all fields.");
+
+        let lat = dmsToDecimal(latD, latM, latS);
+        if (latDir === 'S') lat = -lat;
+        
+        let lng = dmsToDecimal(lngD, lngM, lngS);
+        if (lngDir === 'W') lng = -lng;
+
+        document.getElementById('result-text').innerHTML = 
+            `Lat: ${lat.toFixed(6)}<br>Lng: ${lng.toFixed(6)}`;
+        document.getElementById('result-box').style.display = 'block';
+        document.getElementById('error-box').style.display = 'none';
+    }
+
+    // --- BULK PROCESSING LOGIC ---
+    function processFile() {
+        const fileInput = document.getElementById('file-input');
+        const region = document.getElementById('bulk-region').value; // NE, NW, SE, SW
+        
+        if (!fileInput.files.length) return showError("Please select a file first.");
+        
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            const text = e.target.result;
+            const lines = text.split(/\r\n|\n/);
+            const tbody = document.querySelector('#results-table tbody');
+            tbody.innerHTML = ''; // Clear previous results
+            
+            let count = 0;
+
+            lines.forEach(line => {
+                const cleanLine = line.trim();
+                if (!cleanLine) return;
+
+                // Split by comma or space, remove empty entries
+                const parts = cleanLine.split(/[\s,]+/).filter(x => x !== "");
+                
+                let original = cleanLine;
+                let converted = "Invalid Format";
+
+                // CASE 1: DECIMAL INPUT (e.g. 33.736 77.744) -> 2 parts
+                if (parts.length === 2) {
+                    let lat = Math.abs(parseFloat(parts[0]));
+                    let lng = Math.abs(parseFloat(parts[1]));
+
+                    if (!isNaN(lat) && !isNaN(lng)) {
+                        // Apply Region Logic
+                        if (region.includes('S')) lat = -lat;
+                        if (region.includes('W')) lng = -lng;
+                        
+                        converted = `${decimalToDmsStr(lat, true)} <br> ${decimalToDmsStr(lng, false)}`;
+                    }
+                }
+                
+                // CASE 2: DMS INPUT (e.g. 33 40 10 77 20 30) -> 6 parts
+                else if (parts.length === 6) {
+                    let lat = dmsToDecimal(parts[0], parts[1], parts[2]);
+                    let lng = dmsToDecimal(parts[3], parts[4], parts[5]);
+
+                    if (!isNaN(lat) && !isNaN(lng)) {
+                        // Apply Region Logic
+                        if (region.includes('S')) lat = -lat;
+                        if (region.includes('W')) lng = -lng;
+                        
+                        converted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+                    }
+                }
+
+                // Add to table
+                const row = `<tr>
+                    <td class="row-original">${original}</td>
+                    <td class="row-converted">${converted}</td>
+                </tr>`;
+                tbody.insertAdjacentHTML('beforeend', row);
+                count++;
+            });
+
+            if (count > 0) {
+                document.getElementById('bulk-results').style.display = 'block';
+                document.getElementById('error-box').style.display = 'none';
+            } else {
+                showError("No valid data found in file.");
+            }
+        };
+
+        reader.readAsText(file);
+    }
+</script>
+
+</body>
+</html>
